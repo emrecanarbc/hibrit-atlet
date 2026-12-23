@@ -773,7 +773,8 @@ function ioSum(d){const lg=d&&d.logs||{};let n=0,w=0;for(const k in lg){const c=
 function ioParse(txt){let o;try{o=JSON.parse(String(txt||'').trim().replace(/^\uFEFF/,''))}catch(e){return null}
  if(o&&o.app==='hibrit-atlet'&&o.kind==='ekle'){const ks=Array.isArray(o.kayitlar)?o.kayitlar.filter(x=>x&&typeof x.t==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.t)&&typeof x.ex==='string'&&x.k&&typeof x.k==='object'):[];
   const prs=Array.isArray(o.programs)?o.programs.filter(x=>x&&typeof x.n==='string'&&Array.isArray(x.days)&&x.days.length):[];
-  if(!ks.length&&!prs.length)return null;return{add:{ks,prs},at:o.at||''}}
+  const dg=Array.isArray(o.degis)?o.degis.filter(x=>x&&typeof x.prog==='string'&&typeof x.gun==='string'&&typeof x.eski==='string'&&typeof x.yeni==='string'):[];
+  if(!ks.length&&!prs.length&&!dg.length)return null;return{add:{ks,prs,dg},at:o.at||''}}
  const d=o&&o.app==='hibrit-atlet'&&o.data?o.data:o;
  if(!d||typeof d!=='object'||!d.profile||typeof d.profile!=='object')return null;
  const prs=Array.isArray(d.programs)&&d.programs.length?d.programs:[d.program];
@@ -794,12 +795,13 @@ function ioMerge(o){IO.undo=JSON.stringify(ioData());let nl=0,sk=0,np=0,act=-1;
  if(S.sample){S.logs={};S.sample=false}normP();
  o.prs.forEach((p,i)=>{let j=S.programs.findIndex(x=>x&&x.n===p.n);if(j<0){S.programs.push(clone(p));j=S.programs.length-1;np++}if(i===0)act=j});
  if(act>=0){S.pi=act;S.program=S.programs[act];S.day=0}
+ let nd=0;(o.dg||[]).forEach(x=>{if(!EXM[x.yeni])return;S.programs.forEach(pr=>{if(!pr||pr.n!==x.prog)return;(pr.days||[]).forEach(d=>{if(d.n!==x.gun)return;(d.items||[]).forEach(it=>{if(it.t==='ex'&&it.ex===x.eski){it.ex=x.yeni;nd++}})})})});
  if(o.ks.length){let st=dparse(S.profile.start);const wk=d=>Math.floor(Math.round((dparse(d)-st)/864e5)/7)+1;
   const mn=Math.min(...o.ks.map(x=>wk(x.t)));
   if(mn<1){const sh=1-mn;st=addD(st,-7*sh);S.profile.start=dstr(st);const L={};for(const k in S.logs)L[+k+sh]=S.logs[k];S.logs=L}
   o.ks.forEach(x=>{const w=wk(x.t),L=S.logs[w]=S.logs[w]||{};if(L[x.ex]&&Object.keys(L[x.ex]).length){sk++;return}L[x.ex]=clone(x.k);nl++})}
  S.week=weeksInfo().now;S.progV=2;S.sheet=null;S.pick=null;S.onb=null;S.pdel=false;S.sel=null;S.newProg=0;S.wiz=true;
- IO.pend=null;IO.show='';IO.err='';IO.msg='Eklendi: '+(np?np+' program, ':'')+nl+' kayıt'+(sk?'. '+sk+' kayıt bu cihazda zaten olduğu için atlandı':'')+'. Mevcut kayıtların duruyor.';save();ioRedraw()}
+ IO.pend=null;IO.show='';IO.err='';IO.msg='Eklendi: '+(np?np+' program, ':'')+nl+' kayıt'+(nd?', '+nd+' hareket değişti':'')+(sk?'. '+sk+' kayıt bu cihazda zaten olduğu için atlandı':'')+'. Mevcut kayıtların duruyor.';save();ioRedraw()}
 function ioApply(){const r=IO.pend;if(!r)return;if(r.add)return ioMerge(r.add);IO.undo=JSON.stringify(ioData());const keepOnb=false;
  S=JSON.parse(JSON.stringify(r.d));if(!S.program&&Array.isArray(S.programs))S.program=S.programs[0];normP();
  S.logs=S.logs&&typeof S.logs==='object'?S.logs:{};if(!Array.isArray(S.profile.goals)||!S.profile.goals.length)S.profile.goals=['patlayici'];
@@ -809,7 +811,7 @@ function ioApply(){const r=IO.pend;if(!r)return;if(r.add)return ioMerge(r.add);I
 function ioUndo(){if(!IO.undo)return;try{S=JSON.parse(IO.undo);normP();S.lf=Object.assign(blankLF(),S.lf||{});S.wiz=true;S.onb=null}catch(e){}IO.undo=null;IO.msg='Yükleme geri alındı.';save();ioRedraw()}
 function ioPend(){const r=IO.pend;if(!r)return'';
  if(r.add){const{ks,prs}=r.add,ds=ks.map(x=>x.t).sort(),f=s=>dparse(s).toLocaleDateString('tr-TR',{day:'numeric',month:'long'});
-  return `<div class="iobox" role="group" aria-label="Kayıtları ekle"><b>Bunlar eklensin mi?</b><p class="sm">${prs.length?prs.map(x=>esc(x.n)).join(', ')+' · ':''}${ks.length} hareket kaydı${ds.length?' · '+esc(f(ds[0]))+' – '+esc(f(ds[ds.length-1])):''}</p>
+  return `<div class="iobox" role="group" aria-label="Kayıtları ekle"><b>Bunlar eklensin mi?</b><p class="sm">${prs.length?prs.map(x=>esc(x.n)).join(', ')+' · ':''}${ks.length} hareket kaydı${ds.length?' · '+esc(f(ds[0]))+' – '+esc(f(ds[ds.length-1])):''}</p>${(r.add.dg||[]).map(x=>`<p class="sm">${esc(x.gun)}: ${esc(exName(x.eski))} → ${esc(exName(x.yeni))}</p>`).join('')}
  <p class="sm mute">Bu cihazdaki kayıtların ve programların silinmez. Aynı haftada aynı hareketin kaydı zaten varsa seninki kalır.${S.sample?' Örnek veriler kaldırılır.':''} Hemen ardından geri alabilirsin.</p>
  <div class="grid2"><button class="btn pri" data-a="ioOk">Ekle</button><button class="btn" data-a="ioNo">Vazgeç</button></div></div>`}const s=ioSum(r.d),dt=r.at?new Date(r.at):null;
  return `<div class="iobox" role="group" aria-label="Yedeği yükle"><b>Bu yedek yüklensin mi?</b><p class="sm">${s.name?esc(s.name)+' · ':''}${s.pr} program · ${s.w} haftada ${s.n} hareket kaydı${dt&&!isNaN(dt)?' · '+esc(dt.toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'})):''}</p>
